@@ -55,8 +55,13 @@ class MainActivity : FlutterActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        requestPerms()
-        registerReceiver(wifiReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+        try { requestPerms() } catch (e: Exception) {}
+        try {
+            if (Build.VERSION.SDK_INT >= 33)
+                registerReceiver(wifiReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)
+            else
+                registerReceiver(wifiReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
+        } catch (e: Exception) {}
         val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)

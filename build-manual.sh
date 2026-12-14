@@ -22,10 +22,11 @@ VCODE=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f2)
 
 mkdir -p build/manual-apk/androidx
 # AndroidX runtime (FlutterActivity extends ComponentActivity); download once
-for a in "androidx/activity/activity/1.8.2/activity-1.8.2.aar" "androidx/lifecycle/lifecycle-common/2.7.0/lifecycle-common-2.7.0.jar" "androidx/lifecycle/lifecycle-runtime/2.7.0/lifecycle-runtime-2.7.0.aar" "androidx/lifecycle/lifecycle-viewmodel/2.7.0/lifecycle-viewmodel-2.7.0.aar" "androidx/lifecycle/lifecycle-viewmodel-savedstate/2.7.0/lifecycle-viewmodel-savedstate-2.7.0.aar" "androidx/savedstate/savedstate/1.2.1/savedstate-1.2.1.aar" "androidx/core/core/1.12.0/core-1.12.0.aar" "androidx/annotation/annotation-jvm/1.7.0/annotation-jvm-1.7.0.jar" "androidx/collection/collection-jvm/1.4.0/collection-jvm-1.4.0.jar" "androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.aar" "androidx/customview/customview/1.1.0/customview-1.1.0.aar" "androidx/loader/loader/1.1.0/loader-1.1.0.aar" "androidx/cursoradapter/cursoradapter/1.0.0/cursoradapter-1.0.0.aar" "androidx/drawerlayout/drawerlayout/1.1.1/drawerlayout-1.1.1.aar" "androidx/viewpager/viewpager/1.0.0/viewpager-1.0.0.aar"; do
+for a in "androidx/activity/activity/1.8.2/activity-1.8.2.aar" "androidx/lifecycle/lifecycle-common/2.7.0/lifecycle-common-2.7.0.jar" "androidx/lifecycle/lifecycle-runtime/2.7.0/lifecycle-runtime-2.7.0.aar" "androidx/lifecycle/lifecycle-viewmodel/2.7.0/lifecycle-viewmodel-2.7.0.aar" "androidx/lifecycle/lifecycle-viewmodel-savedstate/2.7.0/lifecycle-viewmodel-savedstate-2.7.0.aar" "androidx/savedstate/savedstate/1.2.1/savedstate-1.2.1.aar" "androidx/core/core/1.12.0/core-1.12.0.aar" "androidx/annotation/annotation-jvm/1.7.0/annotation-jvm-1.7.0.jar" "androidx/collection/collection-jvm/1.4.0/collection-jvm-1.4.0.jar" "androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.aar" "androidx/customview/customview/1.1.0/customview-1.1.0.aar" "androidx/loader/loader/1.1.0/loader-1.1.0.aar" "androidx/cursoradapter/cursoradapter/1.0.0/cursoradapter-1.0.0.aar" "androidx/drawerlayout/drawerlayout/1.1.1/drawerlayout-1.1.1.aar" "androidx/viewpager/viewpager/1.0.0/viewpager-1.0.0.aar" "androidx/arch/core/core-common/2.2.0/core-common-2.2.0.jar" "androidx/arch/core/core-runtime/2.2.0/core-runtime-2.2.0.aar" "androidx/concurrent/concurrent-futures/1.1.0/concurrent-futures-1.1.0.jar" "androidx/lifecycle/lifecycle-livedata-core/2.7.0/lifecycle-livedata-core-2.7.0.aar" "androidx/lifecycle/lifecycle-process/2.7.0/lifecycle-process-2.7.0.aar" "androidx/fragment/fragment/1.6.2/fragment-1.6.2.aar" "androidx/interpolator/interpolator/1.0.0/interpolator-1.0.0.aar" "androidx/tracing/tracing/1.2.0/tracing-1.2.0.aar" "androidx/window/window/1.2.0/window-1.2.0.aar" "androidx/window/window-java/1.2.0/window-java-1.2.0.aar" "androidx/core/core-ktx/1.12.0/core-ktx-1.12.0.aar" "androidx/startup/startup-runtime/1.1.1/startup-runtime-1.1.1.aar"; do
   f="build/manual-apk/androidx/$(basename $a)"
   [ -s "$f" ] || curl -sfL -o "$f" "https://dl.google.com/dl/android/maven2/$a"
 done
+[ -s build/manual-apk/androidx/listenablefuture-1.0.jar ] || curl -sfL -o build/manual-apk/androidx/listenablefuture-1.0.jar "https://repo1.maven.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.jar"
 rm -rf build/manual-apk/classes build/manual-apk/gen build/manual-apk/dex build/manual-apk/stage build/manual-apk/flutter-classes build/manual-apk/androidx-classes
 mkdir -p build/manual-apk/classes build/manual-apk/gen build/manual-apk/dex build/manual-apk/androidx-classes dist
 for aar in build/manual-apk/androidx/*.aar; do
@@ -34,10 +35,22 @@ for aar in build/manual-apk/androidx/*.aar; do
 done
 ANDROIDX_CP=$(ls build/manual-apk/androidx/*.jar build/manual-apk/androidx-classes/*/classes.jar | tr '\n' ':' | sed 's/:$//')
 "$BT/aapt2" compile --dir android/app/src/main/res -o build/manual-apk/res.zip
+# compile AndroidX AAR resources + generate their R classes (missing R = startup crash)
+EXTRA_PKGS=""; AAR_RES=""
+for aar in build/manual-apk/androidx/*.aar; do
+  n=$(basename "$aar" .aar); d="build/manual-apk/aar-res/$n"; rm -rf "$d"; mkdir -p "$d"
+  unzip -oq "$aar" 'res/*' AndroidManifest.xml -d "$d" 2>/dev/null || true
+  pkg=$(grep -o 'package="[^"]*"' "$d/AndroidManifest.xml" 2>/dev/null | head -1 | cut -d'"' -f2)
+  if [ -d "$d/res" ] && [ -n "$(find "$d/res" -type f | head -1)" ]; then
+    "$BT/aapt2" compile --dir "$d/res" -o "build/manual-apk/aar-res/$n.zip" && AAR_RES="$AAR_RES build/manual-apk/aar-res/$n.zip"
+    [ -n "$pkg" ] && EXTRA_PKGS="$EXTRA_PKGS:$pkg"
+  fi
+done
+EXTRA_PKGS=$(echo "$EXTRA_PKGS" | sed 's/^://')
 "$BT/aapt2" link -o build/manual-apk/app-unsigned.apk -I "$JAR" \
   --manifest android/app/src/main/AndroidManifest.xml \
-  --java build/manual-apk/gen --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code "$VCODE" --version-name "$VERSION" build/manual-apk/res.zip
+  --java build/manual-apk/gen --extra-packages "$EXTRA_PKGS" --min-sdk-version 26 --target-sdk-version 34 \
+  --version-code "$VCODE" --version-name "$VERSION" build/manual-apk/res.zip $AAR_RES
 "$JDK/bin/javac" -cp "$JAR" -d build/manual-apk/classes $(find build/manual-apk/gen -name '*.java')
 java -cp "$GRADLE_LIB/kotlin-compiler-embeddable-2.0.20.jar:$GRADLE_LIB/kotlin-stdlib-2.0.20.jar:$GRADLE_LIB/annotations-24.0.1.jar:$GRADLE_LIB/kotlinx-coroutines-core-jvm-1.6.4.jar:$GRADLE_LIB/trove4j-1.0.20200330.jar" \
   org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \

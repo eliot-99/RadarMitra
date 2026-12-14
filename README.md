@@ -6,7 +6,7 @@ professional dark radar UI with estimated distance (metres) and direction
 
 - Website: https://radarmmitra.saptarshi0333.workers.dev
 - Docs: https://radarmmitra.saptarshi0333.workers.dev/docs.html
-- APK: https://radarmmitra.saptarshi0333.workers.dev/download/RadarMitra-v1.0.0.apk
+- APK: https://radarmmitra.saptarshi0333.workers.dev/download/RadarMitra-v1.0.1.apk
 - Developer: Saptarshi Ghosh
 
 ## How it works
