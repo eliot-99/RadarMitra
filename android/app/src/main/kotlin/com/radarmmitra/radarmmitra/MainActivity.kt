@@ -55,6 +55,7 @@ class MainActivity : FlutterActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        // startup guarded: any optional subsystem failure must not crash launch
         try { requestPerms() } catch (e: Exception) {}
         try {
             if (Build.VERSION.SDK_INT >= 33)
@@ -62,10 +63,12 @@ class MainActivity : FlutterActivity(), SensorEventListener {
             else
                 registerReceiver(wifiReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
         } catch (e: Exception) {}
-        val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
-            sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
-        }
+        try {
+            val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
+                sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+        } catch (e: Exception) {}
     }
     override fun onDestroy() {
         try { unregisterReceiver(wifiReceiver) } catch (e: Exception) {}
