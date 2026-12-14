@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarMitra Docs — v1.0.0</title>
+<meta name="description" content="RadarMitra documentation: install, permissions, how distance and direction estimates work, troubleshooting, privacy, changelog.">
+<link rel="icon" href="icon.png">
+<style>
+:root{--bg:#05090d;--panel:#0b141c;--line:#1c2e3d;--text:#e8f4f2;--muted:#8fa6b3;--green:#2ee6a8;--cyan:#38d6f5;--amber:#ffc24b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;background:rgba(5,9,13,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:12px;height:62px}
+.nav img{width:36px;height:36px;border-radius:10px}
+.nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
+main{padding:42px 0 60px}
+h1{font-size:34px;font-weight:900;margin-bottom:6px}
+.ver{color:var(--green);font-weight:800;font-size:13px;letter-spacing:1.6px;text-transform:uppercase}
+h2{font-size:21px;font-weight:800;margin:36px 0 10px;padding-top:22px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:18px 0 6px}
+p,li{color:#c7d6dd;font-size:15px}
+ul,ol{padding-left:22px;margin:8px 0}
+code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left}
+th{background:var(--panel);color:var(--text)}
+td{color:#c7d6dd}
+.note{background:#141b08;border:1px solid rgba(255,194,75,.45);border-radius:14px;padding:15px 18px;font-size:14px;color:#f3e3b3;margin:16px 0}
+.btn{display:inline-block;background:var(--green);color:#04241a;font-weight:800;padding:12px 22px;border-radius:13px;text-decoration:none;margin-top:14px}
+footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="wrap nav">
+  <img src="icon.png" alt="RadarMitra icon">
+  <b>RadarMitra</b><span style="color:var(--muted);font-size:12px">Docs · v1.0.0</span>
+  <span style="margin-left:auto"><a href="index.html">Home</a> &nbsp;·&nbsp; <a href="https://github.com/eliot-99/RadarMitra">GitHub</a></span>
+</div></header>
+<main><div class="wrap">
+  <div class="ver">Android v1.0.0</div>
+  <h1>RadarMitra documentation</h1>
+  <p>RadarMitra shows nearby Wi-Fi routers and Bluetooth LE devices on a live radar with
+  estimated distance and direction. Built with Flutter; scanning and compass run natively on Android.</p>
+  <a class="btn" href="download/RadarMitra-v1.0.0.apk">⬇ Download RadarMitra-v1.0.0.apk</a>
+
+  <h2>Install</h2>
+  <ol>
+    <li>Download the APK above (Android 8.0 / API 26 or newer).</li>
+    <li>Open it and allow “install from this source” if Android asks.</li>
+    <li>On first launch, allow <b>Location</b> and <b>Bluetooth</b> permissions — Android requires them for Wi-Fi/Bluetooth scanning.</li>
+    <li>Turn Wi-Fi and Bluetooth on. Devices appear within a few seconds.</li>
+  </ol>
+
+  <h2>Using the radar</h2>
+  <ul>
+    <li><b>Blips:</b> cyan = Wi-Fi, green = Bluetooth. Ring labels are approximate metres (log scale, 2 m / 6 m / 20 m / 60 m).</li>
+    <li><b>Heading up / North up:</b> toggle at the right of the filter chips. Heading-up rotates the compass with your phone; north-up keeps N at the top and shows an amber needle for where you face.</li>
+    <li><b>Filters:</b> All / Wi-Fi / Bluetooth chips filter both radar and list.</li>
+    <li><b>Tap a blip or card</b> for Hunt mode: live signal, distance, direction and confidence while you walk.</li>
+    <li><b>Reset button</b> (top right) clears direction samples — use it after moving to a new room.</li>
+  </ul>
+
+  <h2>How distance is estimated</h2>
+  <p>Distance uses the log-distance path-loss model from RSSI (dBm):</p>
+  <p><code>distance = 10 ^ ((TX − RSSI) / (10 × n))</code></p>
+  <table>
+    <tr><th>Device</th><th>TX reference (at 1 m)</th><th>Path-loss n</th></tr>
+    <tr><td>Wi-Fi 2.4 GHz</td><td>−40 dBm</td><td>2.7</td></tr>
+    <tr><td>Wi-Fi 5 / 6 GHz</td><td>−45 dBm</td><td>2.7</td></tr>
+    <tr><td>Bluetooth LE</td><td>advertised TX power, else −59 dBm</td><td>2.2</td></tr>
+  </table>
+  <p>Walls and floors add loss, so a router behind two walls can read farther than it is.
+  Open-air readings are usually within roughly ±50%.</p>
+
+  <h2>How direction is estimated</h2>
+  <p>A phone has a single antenna, so there is no true angle-of-arrival. RadarMitra estimates bearing:</p>
+  <ol>
+    <li>Every scan result is tagged with your compass heading (rotation-vector sensor).</li>
+    <li>Samples are kept every ~6° of rotation, up to 72 per device.</li>
+    <li>Bearing = circular weighted mean of headings, weighted by signal strength squared.</li>
+    <li>Confidence combines how concentrated the strong readings are and how much of the circle you covered.</li>
+  </ol>
+  <div class="note"><b>Tip:</b> hold the phone flat, rotate slowly through a full 360° once, and keep it away from
+  metal cases/magnets. Direction appears after enough samples with at least ~4 dB variation.
+  Your own body shadowing the signal actually improves the estimate.</div>
+
+  <h2>Permissions</h2>
+  <table>
+    <tr><th>Permission</th><th>Why</th></tr>
+    <tr><td>Location (fine)</td><td>Android requires it to return Wi-Fi scan results. RadarMitra does not read or store your GPS position.</td></tr>
+    <tr><td>Bluetooth scan / connect</td><td>Discover nearby BLE devices and read their names.</td></tr>
+    <tr><td>Nearby Wi-Fi devices</td><td>Wi-Fi scanning on Android 13+.</td></tr>
+    <tr><td>Wi-Fi state</td><td>Start scans and read results.</td></tr>
+  </table>
+  <p>No internet permission is used for scanning; the app has no account, server or analytics.
+  Scan data stays in memory and is discarded when the app closes.</p>
+
+  <h2>Troubleshooting</h2>
+  <h3>No Wi-Fi devices appear</h3>
+  <ul><li>Wi-Fi must be ON (not just connected).</li>
+  <li>Location permission must be granted and device Location services on — Android returns empty scans otherwise.</li>
+  <li>Android throttles Wi-Fi scans (about 4 per 2 minutes for foreground apps); results refresh in bursts. Bluetooth updates continuously.</li></ul>
+  <h3>Direction never appears</h3>
+  <ul><li>Rotate a full slow 360° with the phone flat.</li>
+  <li>Very strong nearby devices saturate RSSI — step back a few metres.</li>
+  <li>Calibrate the compass (figure-8 motion) if headings jump.</li></ul>
+  <h3>Distance looks wrong</h3>
+  <ul><li>Expected through walls — use Hunt mode trend (rising dBm = getting closer) rather than the absolute number.</li></ul>
+
+  <h2>Privacy</h2>
+  <p>Everything runs on-device. RadarMitra does not collect, upload or store scan results,
+  locations or identifiers. Nearby device names/MAC addresses are shown only to you, live.</p>
+
+  <h2>Changelog</h2>
+  <h3>v1.0.0</h3>
+  <ul>
+    <li>Live Wi-Fi + Bluetooth LE radar with sweep, compass, heading-up/north-up.</li>
+    <li>Distance estimate (path-loss model, TX power aware) and bearing estimate with confidence.</li>
+    <li>Device list with signal bars, filters, Hunt-mode detail sheet.</li>
+    <li>Professional dark UI, Flutter, smooth interpolated blips.</li>
+  </ul>
+</div></main>
+<footer><div class="wrap">RadarMitra v1.0.0 · Developer: Saptarshi Ghosh · <a href="index.html">Home</a> · <a href="https://github.com/eliot-99/RadarMitra">GitHub</a></div></footer>
+</body>
+</html>
