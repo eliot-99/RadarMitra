@@ -38,6 +38,6 @@ KEY_ALIAS=$(grep '^keyAlias=' ../android/key.properties | cut -d= -f2-)
 "$BT/apksigner" sign --min-sdk-version 26 --v1-signing-enabled true --v2-signing-enabled true \
   --v3-signing-enabled true --ks "$KS" --ks-pass "pass:$KS_PASS" \
   --key-pass "pass:$KEY_PASS" --ks-key-alias "$KEY_ALIAS" \
-  --out ../dist/RadarMitra-v1.1.0.apk build/app-aligned.apk
-"$BT/apksigner" verify ../dist/RadarMitra-v1.1.0.apk && ls -lh ../dist/RadarMitra-v1.1.0.apk
-sha256sum ../dist/RadarMitra-v1.1.0.apk
+  --out ../dist/RadarMitra-v1.2.0.apk build/app-aligned.apk
+"$BT/apksigner" verify ../dist/RadarMitra-v1.2.0.apk && ls -lh ../dist/RadarMitra-v1.2.0.apk
+sha256sum ../dist/RadarMitra-v1.2.0.apk

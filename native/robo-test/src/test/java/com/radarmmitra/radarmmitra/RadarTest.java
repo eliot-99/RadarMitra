@@ -106,21 +106,25 @@ public class RadarTest {
         assertTrue(t.contains("Wi-Fi 3"));
         assertTrue(t.contains("Bluetooth 2"));
         assertTrue(t.contains("confidence"));
-        assertTrue(t.contains("direction pete phone ghorao"));
-        shot(a, "native-radar.png");
+        assertTrue(t.contains("Direction jana nei"));
+        assertTrue(t.contains("% signal"));
+        assertTrue(t.contains("dBm"));
+        assertTrue(t.contains("Hunt"));
+        assertTrue(t.contains("Devices found"));
+        shot(a, "native-radar-v12.png");
 
         // tap first device card -> hunt detail dialog
         View card = null;
         for (View v : all(a.getWindow().getDecorView())) {
             if (v instanceof TextView && "HomeWiFi-5G".equals(((TextView) v).getText().toString())) {
-                card = (View) v.getParent().getParent();
+                card = (View) v.getParent().getParent().getParent();
                 break;
             }
         }
         assertNotNull(card);
         card.performClick();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        shot(a, "native-radar-detail.png");
+        shot(a, "native-radar-v12-detail.png");
     }
 
     @Test

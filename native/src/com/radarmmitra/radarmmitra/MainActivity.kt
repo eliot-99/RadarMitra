@@ -131,77 +131,48 @@ class Dev(
     val color get() = if (isWifi) C.CYAN else C.GREEN
 }
 
-/** Small canvas-drawn icons (wifi arcs / bluetooth rune / radar rings / compass / reset). */
-class IconView(ctx: Context, var kind: String, var tint: Int) : View(ctx) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+/** Icons: Lucide set downloaded from Iconify (api.iconify.design), vector drawables in res/drawable. */
+class IconView(ctx: Context, kindIn: String, tintIn: Int) : ImageView(ctx) {
+    var kind: String = kindIn
+        set(v) { field = v; applyIcon() }
+    var tint: Int = tintIn
+        set(v) { field = v; setColorFilter(v) }
+    init { scaleType = ScaleType.FIT_CENTER; applyIcon(); setColorFilter(tintIn) }
+    private fun applyIcon() {
+        setImageResource(when (kind) {
+            "wifi" -> R.drawable.ic_wifi
+            "ble" -> R.drawable.ic_ble
+            "radar" -> R.drawable.ic_radar
+            "compass" -> R.drawable.ic_compass
+            "reset" -> R.drawable.ic_reset
+            "north" -> R.drawable.ic_north
+            "nav" -> R.drawable.ic_nav
+            "crosshair" -> R.drawable.ic_crosshair
+            "pin" -> R.drawable.ic_pin
+            "bell" -> R.drawable.ic_bell
+            "shield" -> R.drawable.ic_shield
+            "chevron" -> R.drawable.ic_chevron
+            "locate" -> R.drawable.ic_locate
+            "tower" -> R.drawable.ic_tower
+            else -> R.drawable.ic_off
+        })
     }
+}
+
+/** 4-bar signal strength indicator. */
+class SignalBarsView(ctx: Context) : View(ctx) {
+    var frac = 0f
+    var barColor = C.GREEN
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
-        p.color = tint; p.style = Paint.Style.STROKE
-        val w = width.toFloat(); val h = height.toFloat()
-        val cx = w / 2; val cy = h / 2; val s = min(w, h)
-        p.strokeWidth = s * 0.09f
-        when (kind) {
-            "wifi" -> {
-                p.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy + s * 0.26f, s * 0.07f, p)
-                p.style = Paint.Style.STROKE
-                for (r in floatArrayOf(0.20f, 0.34f, 0.48f)) {
-                    canvas.drawArc(RectF(cx - s * r, cy + s * 0.26f - s * r, cx + s * r, cy + s * 0.26f + s * r),
-                        -140f, 100f, false, p)
-                }
-            }
-            "ble" -> {
-                val t = cy - s * 0.38f; val b = cy + s * 0.38f
-                canvas.drawLine(cx, t, cx, b, p)
-                canvas.drawLine(cx, t, cx + s * 0.26f, cy - s * 0.16f, p)
-                canvas.drawLine(cx + s * 0.26f, cy - s * 0.16f, cx - s * 0.22f, cy + s * 0.20f, p)
-                canvas.drawLine(cx, b, cx + s * 0.26f, cy + s * 0.16f, p)
-                canvas.drawLine(cx + s * 0.26f, cy + s * 0.16f, cx - s * 0.22f, cy - s * 0.20f, p)
-            }
-            "radar" -> {
-                for (r in floatArrayOf(0.16f, 0.30f, 0.44f))
-                    canvas.drawCircle(cx, cy, s * r, p)
-                canvas.drawLine(cx, cy, cx + s * 0.32f, cy - s * 0.32f, p)
-                p.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy, s * 0.06f, p)
-                canvas.drawCircle(cx + s * 0.28f, cy + s * 0.18f, s * 0.06f, p)
-            }
-            "compass" -> {
-                canvas.drawCircle(cx, cy, s * 0.42f, p)
-                p.style = Paint.Style.FILL
-                val path = android.graphics.Path()
-                path.moveTo(cx, cy - s * 0.30f); path.lineTo(cx + s * 0.11f, cy)
-                path.lineTo(cx, cy + s * 0.30f); path.lineTo(cx - s * 0.11f, cy); path.close()
-                canvas.drawPath(path, p)
-            }
-            "reset" -> {
-                canvas.drawArc(RectF(cx - s * 0.34f, cy - s * 0.34f, cx + s * 0.34f, cy + s * 0.34f),
-                    -60f, 300f, false, p)
-                val ax = cx + s * 0.34f * cos(Math.toRadians(-60.0)).toFloat()
-                val ay = cy + s * 0.34f * sin(Math.toRadians(-60.0)).toFloat()
-                canvas.drawLine(ax, ay, ax - s * 0.20f, ay - s * 0.02f, p)
-                canvas.drawLine(ax, ay, ax - s * 0.04f, ay + s * 0.20f, p)
-            }
-            "north" -> {
-                canvas.drawLine(cx, cy + s * 0.36f, cx, cy - s * 0.30f, p)
-                canvas.drawLine(cx, cy - s * 0.38f, cx - s * 0.16f, cy - s * 0.14f, p)
-                canvas.drawLine(cx, cy - s * 0.38f, cx + s * 0.16f, cy - s * 0.14f, p)
-            }
-            "nav" -> {
-                p.style = Paint.Style.FILL
-                val path = android.graphics.Path()
-                path.moveTo(cx, cy - s * 0.40f); path.lineTo(cx + s * 0.28f, cy + s * 0.34f)
-                path.lineTo(cx, cy + s * 0.16f); path.lineTo(cx - s * 0.28f, cy + s * 0.34f); path.close()
-                canvas.drawPath(path, p)
-            }
-            "off" -> {
-                canvas.drawLine(cx - s * 0.34f, cy + s * 0.34f, cx + s * 0.34f, cy - s * 0.34f, p)
-                for (r in floatArrayOf(0.22f, 0.38f)) {
-                    canvas.drawArc(RectF(cx - s * r, cy + s * 0.28f - s * r, cx + s * r, cy + s * 0.28f + s * r),
-                        -140f, 100f, false, p)
-                }
-            }
+        val dens = resources.displayMetrics.density
+        val bw = 3.5f * dens; val gap = 2.5f * dens
+        val lit = (frac * 4).roundToInt().coerceIn(if (frac > 0f) 1 else 0, 4)
+        for (i in 0..3) {
+            val bh = (5 + i * 3.5f) * dens
+            p.color = if (i < lit) barColor else C.LINE
+            val x = i * (bw + gap)
+            canvas.drawRoundRect(RectF(x, height - bh, x + bw, height.toFloat()), bw / 2, bw / 2, p)
         }
     }
 }
@@ -236,9 +207,12 @@ class RadarView(ctx: Context) : View(ctx) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
 
-    private fun blipPos(d: Dev, cx: Float, cy: Float, radius: Float): Pair<Float, Float>? {
-        if (d.bearing == null) return null
-        val rel = if (northUp) d.dispBearing else d.dispBearing - heading
+    private fun blipPos(d: Dev, cx: Float, cy: Float, radius: Float): Pair<Float, Float> {
+        // Provisional position before direction locks: spread by id hash at estimated
+        // distance, so the radar always shows every device that exists.
+        val provisional = ((d.id.hashCode() % 360) + 360) % 360.0
+        val bearing = if (d.bearing == null) provisional else d.dispBearing
+        val rel = if (northUp) bearing else bearing - heading
         val ang = Math.toRadians(rel - 90)
         val r = 18 + RadarMath.rangeT(d.dispDist) * (radius - 18)
         return (cx + cos(ang) * r).toFloat() to (cy + sin(ang) * r).toFloat()
@@ -250,7 +224,7 @@ class RadarView(ctx: Context) : View(ctx) {
             val radius = width / 2f - 14f * density()
             var best: Dev? = null; var bestD = 36f * density()
             for (d in devices) {
-                val p = blipPos(d, cx, cy, radius) ?: continue
+                val p = blipPos(d, cx, cy, radius)
                 val dist = hypot(p.first - e.x, p.second - e.y)
                 if (dist < bestD) { bestD = dist; best = d }
             }
@@ -319,10 +293,24 @@ class RadarView(ctx: Context) : View(ctx) {
         }
         val now = System.currentTimeMillis()
         for (d in devices) {
-            val p = blipPos(d, cx, cy, radius) ?: continue
+            val p = blipPos(d, cx, cy, radius)
             val fresh = now - d.lastSeen < 12000
-            val col = withAlpha(d.color, if (fresh) 1f else 0.35f)
             val sel = d.id == selectedId
+            if (d.bearing == null) {
+                // provisional: pulsing dashed ring + "?" at estimated distance
+                val pulse = 0.5f + 0.5f * sin(now / 280.0).toFloat()
+                val col = withAlpha(C.AMBER, if (fresh) 0.55f + 0.45f * pulse else 0.3f)
+                ring.color = col; ring.strokeWidth = 1.6f * dens
+                ring.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * dens, 3f * dens), 0f)
+                canvas.drawCircle(p.first, p.second, (11f + 3f * pulse) * dens, ring)
+                ring.pathEffect = null; ring.color = C.LINE
+                fill.color = withAlpha(C.AMBER, 0.16f)
+                canvas.drawCircle(p.first, p.second, 9f * dens, fill)
+                drawText(canvas, "?", p.first - 3.5f * dens, p.second + 4.5f * dens, 12f, C.AMBER, bold = true)
+                if (sel) drawText(canvas, d.name, p.first + 12f * dens, p.second - 10f * dens, 10.5f, C.TEXT, bold = true)
+                continue
+            }
+            val col = withAlpha(d.color, if (fresh) 1f else 0.35f)
             fill.color = withAlpha(col, 0.18f)
             canvas.drawCircle(p.first, p.second, (if (sel) 13f else 10f) * dens, fill)
             fill.color = col
@@ -341,7 +329,7 @@ class RadarView(ctx: Context) : View(ctx) {
         ring.color = C.LINE
         val unknown = devices.count { it.bearing == null }
         if (unknown > 0) {
-            val s = "$unknown device er direction ekhono jana nei — phone ghorao"
+            val s = "? = direction ekhono jana nei — phone ghorao, blip lock hobe"
             text.textSize = 10f * resources.displayMetrics.scaledDensity
             drawText(canvas, s, cx - text.measureText(s) / 2, height - 4f * dens, 10f, C.MUTED)
         }
@@ -369,6 +357,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var wifiBanner: View
     private lateinit var listBox: LinearLayout
     private lateinit var emptyBox: View
+    private lateinit var summaryBox: LinearLayout
     private val chipViews = mutableMapOf<String, LinearLayout>()
     private lateinit var northChip: LinearLayout
     private var detailDialog: Dialog? = null
@@ -396,7 +385,7 @@ class MainActivity : Activity(), SensorEventListener {
         buildUi()
         if (demoMode) seedDemo()
         // startup guarded: any optional subsystem failure must not crash launch
-        try { if (!demoMode) requestPerms() } catch (e: Exception) {}
+        try { if (!demoMode && neededPerms().any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) showPermOnboarding() } catch (e: Exception) {}
         try {
             if (Build.VERSION.SDK_INT >= 33)
                 registerReceiver(wifiReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), Context.RECEIVER_NOT_EXPORTED)
@@ -429,12 +418,15 @@ class MainActivity : Activity(), SensorEventListener {
             p += Manifest.permission.BLUETOOTH_SCAN
             p += Manifest.permission.BLUETOOTH_CONNECT
         }
-        if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.NEARBY_WIFI_DEVICES
+        if (Build.VERSION.SDK_INT >= 33) {
+            p += Manifest.permission.NEARBY_WIFI_DEVICES
+            p += Manifest.permission.POST_NOTIFICATIONS
+        }
         return p.toTypedArray()
     }
-    private fun hasPerms() = demoMode || neededPerms().all {
-        checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasPerms() = demoMode || neededPerms()
+        .filter { it != Manifest.permission.POST_NOTIFICATIONS }
+        .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     private fun requestPerms() {
         val missing = neededPerms().filter {
             checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
@@ -444,6 +436,70 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refresh()
+    }
+
+
+    private fun showPermOnboarding() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(C.PANEL, 24, C.LINE)
+            setPadding(dp(24), dp(24), dp(24), dp(20))
+        }
+        sheet.addView(IconView(this, "shield", C.GREEN).apply { layoutParams = lp(dp(40), dp(40)) })
+        sheet.addView(tv("Permission lagbe", 20f, C.TEXT, bold = true).apply { setPadding(0, dp(12), 0, 0) })
+        sheet.addView(tv("RadarMitra kachakachi Wi-Fi ar Bluetooth device khuje distance/direction dekhay. Er jonno niche permission gulo lagbe — data phone er baire jay na.",
+            13f, C.MUTED).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.45f) })
+        val rows = listOf(
+            Triple("pin", "Location", "Wi-Fi scan result pete Android chay"),
+            Triple("ble", "Bluetooth", "Kachakachi Bluetooth device khujte"),
+            Triple("wifi", "Nearby Wi-Fi", "Router/network scan korte"),
+            Triple("bell", "Notifications", "Device paoa gele janate (optional)")
+        )
+        for ((icon, title, sub) in rows) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(14), 0, 0)
+            }
+            val box = FrameLayout(this).apply {
+                background = rounded(withAlpha(C.GREEN, 0.12f), 12)
+                layoutParams = lp(dp(40), dp(40))
+            }
+            box.addView(IconView(this, icon, C.GREEN).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+            })
+            row.addView(box)
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(dp(12), 0, 0, 0)
+            }
+            col.addView(tv(title, 14.5f, C.TEXT, bold = true))
+            col.addView(tv(sub, 12f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
+            row.addView(col)
+            sheet.addView(row)
+        }
+        sheet.addView(tv("Sob permission dao", 15f, Color.parseColor("#04241A"), bold = true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(C.GREEN, 14)
+            setPadding(0, dp(15), 0, dp(15))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(24) }
+            setOnClickListener { dialog.dismiss(); requestPerms() }
+        })
+        sheet.addView(tv("Ekhon na, pore debo", 13.5f, C.MUTED, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(4))
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout((resources.displayMetrics.widthPixels - dp(32)),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
     }
 
     override fun onSensorChanged(e: SensorEvent) {
@@ -615,7 +671,7 @@ class MainActivity : Activity(), SensorEventListener {
         // header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(4))
+            setPadding(dp(16), dp(12), dp(16), dp(8))
         }
         val iconBox = FrameLayout(this).apply {
             background = rounded(C.PANEL2, 11, C.LINE)
@@ -670,12 +726,17 @@ class MainActivity : Activity(), SensorEventListener {
         radar = RadarView(this).apply {
             layoutParams = LinearLayout.LayoutParams(radarSize, radarSize).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(8); bottomMargin = dp(8)
+                topMargin = dp(4); bottomMargin = dp(12)
             }
             onBlipTap = { d -> selectedId = d.id; refresh(); showDetail(d) }
         }
         root.addView(radar)
         root.addView(controlsRow())
+        summaryBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), 0, dp(16), dp(12))
+        }
+        root.addView(summaryBox)
 
         val scroll = ScrollView(this).apply {
             layoutParams = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -698,7 +759,7 @@ class MainActivity : Activity(), SensorEventListener {
         scrollInner.addView(emptyBox)
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(16))
+            setPadding(dp(16), 0, dp(16), dp(24))
         }
         scrollInner.addView(listBox)
         scroll.addView(scrollInner)
@@ -764,7 +825,7 @@ class MainActivity : Activity(), SensorEventListener {
     private fun controlsRow(): View {
         val scroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setPadding(dp(16), dp(2), dp(16), dp(10))
+            setPadding(dp(16), 0, dp(16), dp(12))
             clipToPadding = false
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -789,6 +850,32 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun rebuildList() {
         styleChips()
+        summaryBox.removeAllViews()
+        val all = devices.values
+        val nearest = all.minByOrNull { it.distance }
+        val strongest = all.maxByOrNull { it.rssi }
+        fun stat(icon: String, tint: Int, value: String, label: String): View {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(C.PANEL, 16, C.LINE)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), 0, dp(4), 0)
+                }
+            }
+            box.addView(IconView(this, icon, tint).apply { layoutParams = lp(dp(18), dp(18)) })
+            box.addView(tv(value, 15f, C.TEXT, bold = true).apply {
+                setPadding(0, dp(8), 0, 0); maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            box.addView(tv(label, 10.5f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
+            return box
+        }
+        summaryBox.addView(stat("radar", C.GREEN, "${all.size}", "Devices found"))
+        summaryBox.addView(stat("locate", C.CYAN,
+            nearest?.let { RadarMath.distLabel(it.distance) } ?: "—", "Nearest device"))
+        summaryBox.addView(stat("tower", C.AMBER,
+            strongest?.let { "${it.rssi} dBm" } ?: "—", "Strongest signal"))
         val shown = shownDevices()
         emptyBox.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
         listBox.removeAllViews()
@@ -797,53 +884,104 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun deviceCard(d: Dev): View {
         val selected = d.id == selectedId
+        val s = strengthOf(d)
+        val sColor = strengthColor(s)
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(if (selected) C.PANEL2 else C.PANEL, 14,
+            orientation = LinearLayout.VERTICAL
+            background = rounded(if (selected) C.PANEL2 else C.PANEL, 18,
                 if (selected) d.color else C.LINE)
-            setPadding(dp(13), dp(11), dp(13), dp(11))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            ).apply { bottomMargin = dp(12) }
             setOnClickListener { selectedId = d.id; refresh(); showDetail(d) }
         }
+        // top row: icon + name/meta + distance
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
         val iconBox = FrameLayout(this).apply {
-            background = rounded(withAlpha(d.color, 0.13f), 12)
-            layoutParams = lp(dp(40), dp(40))
+            background = rounded(withAlpha(d.color, 0.13f), 14)
+            layoutParams = lp(dp(48), dp(48))
         }
         iconBox.addView(IconView(this, if (d.isWifi) "wifi" else "ble", d.color).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
         })
-        card.addView(iconBox)
+        top.addView(iconBox)
         val mid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(11), 0, 0, 0)
+            setPadding(dp(12), 0, dp(8), 0)
         }
-        mid.addView(tv(d.name, 14.5f, C.TEXT, bold = true).apply {
+        mid.addView(tv(d.name, 16f, C.TEXT, bold = true).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
         mid.addView(tv(
-            if (d.bearing == null) "${d.rssi} dBm • direction pete phone ghorao"
-            else "${d.rssi} dBm • ${RadarMath.dirLabel(d.bearing)} • confidence ${(d.confidence * 100).roundToInt()}%",
+            if (d.isWifi) "Wi-Fi • ${String.format("%.1f GHz", d.freq / 1000.0)} • ch ${RadarMath.freqToChannel(d.freq)}"
+            else "Bluetooth LE",
             11.5f, C.MUTED
-        ).apply { setPadding(0, dp(2), 0, 0) })
-        val s = strengthOf(d)
-        mid.addView(BarView(this).apply {
-            frac = s; barColor = strengthColor(s)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(6) }
-        })
-        card.addView(mid)
+        ).apply { setPadding(0, dp(3), 0, 0) })
+        top.addView(mid)
         val right = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.END
-            setPadding(dp(10), 0, 0, 0)
         }
-        right.addView(tv(RadarMath.distLabel(d.distance), 16f, d.color, bold = true))
-        right.addView(tv(
-            if (d.isWifi) String.format("%.1f GHz", d.freq / 1000.0) else "BLE",
-            10.5f, C.MUTED))
-        card.addView(right)
+        right.addView(tv(RadarMath.distLabel(d.distance), 20f, d.color, bold = true))
+        right.addView(tv("approx. distance", 10f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
+        top.addView(right)
+        card.addView(top)
+
+        // signal row: bars + dBm + percentage + bar
+        val sigRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, 0)
+        }
+        sigRow.addView(SignalBarsView(this).apply {
+            frac = s; barColor = sColor
+            layoutParams = lp(dp(26), dp(18))
+        })
+        sigRow.addView(tv("${d.rssi} dBm", 13f, C.TEXT, bold = true).apply {
+            setPadding(dp(8), 0, 0, 0)
+        })
+        sigRow.addView(tv("• ${(s * 100).roundToInt()}% signal", 12f, C.MUTED).apply {
+            setPadding(dp(6), 0, 0, 0)
+        })
+        sigRow.addView(BarView(this).apply {
+            frac = s; barColor = sColor
+            layoutParams = lp(0, dp(6), 1f).apply { leftMargin = dp(12) }
+        })
+        card.addView(sigRow)
+
+        // direction row: arrow + bearing/compass + confidence, or rotate state; hunt pill
+        val dirRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(withAlpha(if (d.bearing == null) C.AMBER else C.GREEN, 0.08f), 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        dirRow.addView(IconView(this, "nav", if (d.bearing == null) C.AMBER else C.GREEN).apply {
+            layoutParams = lp(dp(18), dp(18))
+            if (d.bearing != null) rotation = (d.bearing!! - dispHeading).toFloat()
+        })
+        dirRow.addView(tv(
+            if (d.bearing == null) "Direction jana nei — phone ghorao"
+            else "${RadarMath.dirLabel(d.bearing)} • confidence ${(d.confidence * 100).roundToInt()}%",
+            12.5f, if (d.bearing == null) C.AMBER else C.TEXT, bold = true
+        ).apply {
+            layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(8), 0, 0, 0)
+        })
+        val hunt = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(withAlpha(d.color, 0.14f), 20)
+            setPadding(dp(10), dp(6), dp(6), dp(6))
+        }
+        hunt.addView(IconView(this, "crosshair", d.color).apply { layoutParams = lp(dp(14), dp(14)) })
+        hunt.addView(tv("Hunt", 11.5f, d.color, bold = true).apply { setPadding(dp(5), 0, 0, 0) })
+        hunt.addView(IconView(this, "chevron", d.color).apply { layoutParams = lp(dp(14), dp(14)) })
+        dirRow.addView(hunt)
+        card.addView(dirRow)
         return card
     }
 
