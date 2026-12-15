@@ -2,11 +2,11 @@
 
 Live Wi-Fi + Bluetooth radar for Android — nearby routers and BLE devices on a
 professional dark radar UI with estimated distance (metres) and direction
-(compass bearing + confidence). Native Kotlin Android app (v1.3.0+; v1.0.x was Flutter).
+(compass bearing + confidence). Native Kotlin Android app (current v1.4.0; v1.0.x was Flutter).
 
 - Website: https://radarmmitra.saptarshi0333.workers.dev
 - Docs: https://radarmmitra.saptarshi0333.workers.dev/docs.html
-- APK: https://radarmmitra.saptarshi0333.workers.dev/download/RadarMitra-v1.3.0.apk
+- APK: https://radarmmitra.saptarshi0333.workers.dev/download/RadarMitra-v1.4.0.apk
 - Developer: Saptarshi Ghosh
 
 ## How it works
@@ -27,7 +27,7 @@ no Gradle/Flutter). Same package and signing keystore as v1.0.x, so it updates
 over the old install:
 
 ```bash
-cd native && bash build.sh        # -> dist/RadarMitra-v1.3.0.apk
+cd native && bash build.sh        # -> dist/RadarMitra-v1.4.0.apk
 bash native/robo-test/run.sh      # Robolectric tests + screenshots
 ```
 

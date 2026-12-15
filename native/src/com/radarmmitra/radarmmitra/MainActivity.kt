@@ -106,7 +106,7 @@ object RadarMath {
     fun distLabel(d: Double) = if (d < 10) String.format("%.1f m", d) else "${d.roundToInt()} m"
 
     fun dirLabel(bearing: Double?): String {
-        if (bearing == null) return "rotate phone to find direction"
+        if (bearing == null) return "Direction not yet available"
         val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         return "${dirs[(((bearing + 22.5) % 360) / 45).toInt()]} ${bearing.roundToInt()}°"
     }
@@ -215,7 +215,7 @@ class RadarView(ctx: Context) : View(ctx) {
 
     private fun density() = resources.displayMetrics.density
     // Disc radius leaves room outside for the tick bezel + cardinal letters.
-    private fun discRadius() = min(width, height) / 2f - 30f * density()
+    private fun discRadius() = min(width, height) / 2f - 34f * density()
 
     private fun blipPos(d: Dev, cx: Float, cy: Float, radius: Float): Pair<Float, Float> {
         // Provisional position before direction locks: spread by id hash at estimated
@@ -228,13 +228,59 @@ class RadarView(ctx: Context) : View(ctx) {
         return (cx + cos(ang) * r).toFloat() to (cy + sin(ang) * r).toFloat()
     }
 
+    /**
+     * Decluttered blip layout: true positions first, then gentle repulsion so
+     * markers never stack (common for far devices clamped at the rim).
+     * Deterministic per frame; selected blip stays anchored.
+     */
+    private fun layoutBlips(cx: Float, cy: Float, radius: Float): Map<String, Pair<Float, Float>> {
+        val dens = density()
+        val pos = LinkedHashMap<String, FloatArray>()
+        for (d in devices) {
+            val p = blipPos(d, cx, cy, radius)
+            pos[d.id] = floatArrayOf(p.first, p.second)
+        }
+        val minGap = 27f * dens
+        val maxR = radius - 13f * dens
+        repeat(28) {
+            var moved = false
+            val ids = pos.keys.toList()
+            for (i in ids.indices) for (j in i + 1 until ids.size) {
+                val a = pos[ids[i]]!!; val b = pos[ids[j]]!!
+                var dx = b[0] - a[0]; var dy = b[1] - a[1]
+                var dist = hypot(dx, dy)
+                if (dist < 0.01f) { dx = (i - j).toFloat(); dy = 1f; dist = hypot(dx, dy) }
+                if (dist < minGap) {
+                    val push = (minGap - dist) / 2f
+                    val ux = dx / dist; val uy = dy / dist
+                    if (ids[i] != selectedId) { a[0] -= ux * push; a[1] -= uy * push }
+                    if (ids[j] != selectedId) { b[0] += ux * push; b[1] += uy * push }
+                    moved = true
+                }
+            }
+            for ((_, a) in pos) {
+                val dx = a[0] - cx; val dy = a[1] - cy
+                val r = hypot(dx, dy)
+                if (r > maxR && r > 0.01f) { a[0] = cx + dx / r * maxR; a[1] = cy + dy / r * maxR }
+                val r2 = hypot(a[0] - cx, a[1] - cy)
+                if (r2 < 20f * dens && r2 > 0.01f) {
+                    a[0] = cx + (a[0] - cx) / r2 * 20f * dens
+                    a[1] = cy + (a[1] - cy) / r2 * 20f * dens
+                }
+            }
+            if (!moved) return@repeat
+        }
+        return pos.mapValues { it.value[0] to it.value[1] }
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_DOWN) {
             val cx = width / 2f; val cy = height / 2f
             val radius = discRadius()
+            val layout = layoutBlips(cx, cy, radius)
             var best: Dev? = null; var bestD = 36f * density()
             for (d in devices) {
-                val p = blipPos(d, cx, cy, radius)
+                val p = layout[d.id] ?: continue
                 val dist = hypot(p.first - e.x, p.second - e.y)
                 if (dist < bestD) { bestD = dist; best = d }
             }
@@ -278,21 +324,44 @@ class RadarView(ctx: Context) : View(ctx) {
         val rot = if (northUp) 0.0 else -heading
         val now = System.currentTimeMillis()
 
+        // --- outer bezel band + soft shadow ---
+        fill.color = withAlpha(Color.BLACK, 0.45f)
+        canvas.drawCircle(cx, cy + 3f * dens, radius + 15f * dens, fill)
+        fill.shader = android.graphics.RadialGradient(
+            cx, cy, radius + 15f * dens,
+            intArrayOf(Color.parseColor("#122636"), Color.parseColor("#0A1723"),
+                Color.parseColor("#060F18")),
+            floatArrayOf(0.78f, 0.93f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius + 15f * dens, fill)
+        fill.shader = null
+        ring.color = withAlpha(C.CYAN, 0.18f); ring.strokeWidth = 1f * dens
+        canvas.drawCircle(cx, cy, radius + 15f * dens, ring)
+        ring.color = C.LINE
+
         // --- disc with radial depth ---
         fill.shader = android.graphics.RadialGradient(
             cx, cy, radius,
-            intArrayOf(Color.parseColor("#0B1A26"), C.DISC, Color.parseColor("#040B12")),
-            floatArrayOf(0f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP)
+            intArrayOf(Color.parseColor("#0D2030"), C.DISC, Color.parseColor("#030A11")),
+            floatArrayOf(0f, 0.58f, 1f), android.graphics.Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, radius, fill)
         fill.shader = null
+        // alternating range bands for depth (very subtle)
+        val bandDists = listOf(60.0, 20.0, 6.0, 2.0)
+        for ((idx, dist) in bandDists.withIndex()) {
+            if (idx % 2 == 1) continue
+            val rr = 16f * dens + RadarMath.rangeT(dist).toFloat() * (radius - 16f * dens)
+            fill.color = withAlpha(C.CYAN, 0.022f)
+            canvas.drawCircle(cx, cy, rr, fill)
+        }
 
         // --- range rings at true log-scale distances, labels on the top axis ---
-        val ringDists = listOf(2.0 to "2m", 6.0 to "6m", 20.0 to "20m", 60.0 to "60m")
+        val ringDists = listOf(2.0 to "2 m", 6.0 to "6 m", 20.0 to "20 m", 60.0 to "60 m")
         // spokes first (under rings): cardinals stronger, diagonals faint
-        for (deg in 0 until 360 step 45) {
+        for (deg in 0 until 360 step 15) {
             val a = Math.toRadians(deg + rot - 90)
             val cardinal = deg % 90 == 0
-            line.color = withAlpha(C.LINE, if (cardinal) 0.85f else 0.38f)
+            line.color = withAlpha(C.LINE,
+                if (cardinal) 0.8f else if (deg % 45 == 0) 0.34f else 0.14f)
             line.strokeWidth = 1f * dens
             canvas.drawLine(cx, cy, cx + (cos(a) * radius).toFloat(),
                 cy + (sin(a) * radius).toFloat(), line)
@@ -307,12 +376,12 @@ class RadarView(ctx: Context) : View(ctx) {
 
         // --- sweep: filled fading wedge + bright leading edge ---
         val sweepRad = Math.toRadians(sweepDeg - 90)
-        val trail = Math.toRadians(52.0)
-        val steps = 26
+        val trail = Math.toRadians(68.0)
+        val steps = 40
         for (i in 0 until steps) {
             val a1 = sweepRad - trail * i / steps
             val a2 = sweepRad - trail * (i + 1) / steps
-            val alpha = 0.16f * (1f - i.toFloat() / steps).pow(1.6f)
+            val alpha = 0.15f * (1f - i.toFloat() / steps).pow(1.9f)
             fill.color = withAlpha(C.GREEN, alpha)
             wedge.reset()
             wedge.moveTo(cx, cy)
@@ -328,18 +397,24 @@ class RadarView(ctx: Context) : View(ctx) {
             canvas.drawLine(cx, cy, cx + (cos(sweepRad) * radius).toFloat(),
                 cy + (sin(sweepRad) * radius).toFloat(), line)
         }
+        fill.color = withAlpha(C.GREEN, 0.22f)
+        canvas.drawCircle(cx + (cos(sweepRad) * radius).toFloat(),
+            cy + (sin(sweepRad) * radius).toFloat(), 6f * dens, fill)
+        fill.color = C.GREEN
+        canvas.drawCircle(cx + (cos(sweepRad) * radius).toFloat(),
+            cy + (sin(sweepRad) * radius).toFloat(), 2.2f * dens, fill)
 
         // --- bezel: double ring + degree ticks outside the disc ---
         ring.color = withAlpha(C.CYAN, 0.55f); ring.strokeWidth = 1.4f * dens
         canvas.drawCircle(cx, cy, radius, ring)
         ring.color = withAlpha(C.LINE, 0.9f); ring.strokeWidth = 1f * dens
-        canvas.drawCircle(cx, cy, radius + 9f * dens, ring)
+        canvas.drawCircle(cx, cy, radius + 11f * dens, ring)
         for (deg in 0 until 360 step 5) {
             val a = Math.toRadians(deg + rot - 90)
             val major = deg % 30 == 0
             val cardinal = deg % 90 == 0
-            val r1 = radius + (if (major) 2.5f else 5f) * dens
-            val r2 = radius + 9f * dens
+            val r1 = radius + (if (major) 2f else 5.5f) * dens
+            val r2 = radius + 11f * dens
             line.color = when {
                 cardinal -> C.CYAN
                 major -> withAlpha(C.MUTED, 0.75f)
@@ -354,14 +429,17 @@ class RadarView(ctx: Context) : View(ctx) {
         val cards = arrayOf("N", "E", "S", "W")
         for (i in 0..3) {
             val a = Math.toRadians(i * 90 + rot - 90)
-            val px = cx + (cos(a) * (radius + 20f * dens)).toFloat()
-            val py = cy + (sin(a) * (radius + 20f * dens)).toFloat()
-            if (i == 0) {
-                fill.color = withAlpha(C.RED, 0.16f)
-                canvas.drawCircle(px, py, 11f * dens, fill)
-            }
-            drawCentred(canvas, cards[i], px, py, 12.5f,
-                if (i == 0) C.RED else C.MUTED, bold = true)
+            val px = cx + (cos(a) * (radius + 23f * dens)).toFloat()
+            val py = cy + (sin(a) * (radius + 23f * dens)).toFloat()
+            fill.color = if (i == 0) withAlpha(C.RED, 0.18f)
+                else withAlpha(Color.parseColor("#0E1B26"), 0.92f)
+            canvas.drawCircle(px, py, 10.5f * dens, fill)
+            ring.color = if (i == 0) withAlpha(C.RED, 0.45f) else withAlpha(C.LINE, 0.9f)
+            ring.strokeWidth = 1f * dens
+            canvas.drawCircle(px, py, 10.5f * dens, ring)
+            ring.color = C.LINE
+            drawCentred(canvas, cards[i], px, py, 11.5f,
+                if (i == 0) C.RED else C.TEXT, bold = true)
         }
 
         // --- ring distance labels: pill on top axis, clear of the spoke ---
@@ -376,6 +454,11 @@ class RadarView(ctx: Context) : View(ctx) {
             canvas.drawRoundRect(
                 RectF(lx - 3f * dens, ly - 7.5f * dens, lx + tw + 3f * dens, ly + 7.5f * dens),
                 7.5f * dens, 7.5f * dens, fill)
+            ring.color = withAlpha(C.LINE, 0.65f); ring.strokeWidth = 0.8f * dens
+            canvas.drawRoundRect(
+                RectF(lx - 3f * dens, ly - 7.5f * dens, lx + tw + 3f * dens, ly + 7.5f * dens),
+                7.5f * dens, 7.5f * dens, ring)
+            ring.color = C.LINE
             labelPaint.textSize = 9f * resources.displayMetrics.scaledDensity
             labelPaint.color = C.MUTED
             val fm = labelPaint.fontMetrics
@@ -384,7 +467,7 @@ class RadarView(ctx: Context) : View(ctx) {
 
         // --- forward marker (heading-up) / heading needle (north-up) ---
         if (!northUp) {
-            val ty = cy - radius - 9f * dens
+            val ty = cy - radius - 11f * dens
             wedge.reset()
             wedge.moveTo(cx, ty + 7f * dens)
             wedge.lineTo(cx - 5.5f * dens, ty - 3f * dens)
@@ -410,23 +493,24 @@ class RadarView(ctx: Context) : View(ctx) {
             canvas.drawPath(wedge, fill)
         }
 
-        // --- blips ---
+        // --- blips (decluttered layout, no stacking) ---
+        val layout = layoutBlips(cx, cy, radius)
         for (d in devices) {
-            val p = blipPos(d, cx, cy, radius)
+            val p = layout[d.id] ?: blipPos(d, cx, cy, radius)
             val fresh = now - d.lastSeen < 12000
             val sel = d.id == selectedId
             if (d.bearing == null) {
                 // provisional: rotating dashed ring + centred "?" at estimated distance
                 val pulse = 0.5f + 0.5f * sin(now / 280.0).toFloat()
                 fill.color = withAlpha(C.AMBER, if (fresh) 0.14f + 0.08f * pulse else 0.07f)
-                canvas.drawCircle(p.first, p.second, (13f + 3f * pulse) * dens, fill)
+                canvas.drawCircle(p.first, p.second, (11f + 2.5f * pulse) * dens, fill)
                 ring.color = withAlpha(C.AMBER, if (fresh) 0.65f + 0.35f * pulse else 0.35f)
                 ring.strokeWidth = 1.6f * dens
                 ring.pathEffect = android.graphics.DashPathEffect(
                     floatArrayOf(4.5f * dens, 3.5f * dens), -(now % 4000) / 4000f * 8f * dens)
-                canvas.drawCircle(p.first, p.second, 11f * dens, ring)
+                canvas.drawCircle(p.first, p.second, 9.5f * dens, ring)
                 ring.pathEffect = null; ring.color = C.LINE
-                drawCentred(canvas, "?", p.first, p.second, 12f, C.AMBER, bold = true)
+                drawCentred(canvas, "?", p.first, p.second, 10.5f, C.AMBER, bold = true)
                 if (sel) drawNamePill(canvas, d.name, p.first, p.second, dens)
                 continue
             }
@@ -438,6 +522,9 @@ class RadarView(ctx: Context) : View(ctx) {
             val flash = if (sinceSweep < 50) (1 - sinceSweep / 50).toFloat() else 0f
             fill.color = withAlpha(col, 0.14f + 0.30f * flash)
             canvas.drawCircle(p.first, p.second, ((if (sel) 14f else 11f) + 5f * flash) * dens, fill)
+            ring.color = withAlpha(col, 0.55f); ring.strokeWidth = 1.1f * dens
+            canvas.drawCircle(p.first, p.second, (if (sel) 9f else 7.6f) * dens, ring)
+            ring.color = C.LINE
             fill.color = col
             canvas.drawCircle(p.first, p.second, (if (sel) 6f else 4.8f) * dens, fill)
             fill.color = withAlpha(Color.WHITE, if (fresh) 0.95f else 0.4f)
@@ -497,7 +584,7 @@ class MainActivity : Activity(), SensorEventListener {
             val addr = r.device.address ?: return
             val name = try { r.scanRecord?.deviceName ?: r.device.name } catch (e: SecurityException) { null }
             val tx = r.scanRecord?.txPowerLevel?.takeIf { it != Int.MIN_VALUE }
-            upsert(Dev("ble:$addr", "ble", name ?: "BLE device", r.rssi, 2400, tx,
+            upsert(Dev("ble:$addr", "ble", name ?: "Bluetooth device", r.rssi, 2400, tx,
                 System.currentTimeMillis(), addr))
         }
         override fun onBatchScanResults(rs: MutableList<BleResult>) { rs.forEach { onScanResult(0, it) } }
@@ -573,14 +660,14 @@ class MainActivity : Activity(), SensorEventListener {
             setPadding(dp(24), dp(24), dp(24), dp(20))
         }
         sheet.addView(IconView(this, "shield", C.GREEN).apply { layoutParams = lp(dp(40), dp(40)) })
-        sheet.addView(tv("Permission lagbe", 20f, C.TEXT, bold = true).apply { setPadding(0, dp(12), 0, 0) })
-        sheet.addView(tv("RadarMitra kachakachi Wi-Fi ar Bluetooth device khuje distance/direction dekhay. Er jonno niche permission gulo lagbe — data phone er baire jay na.",
+        sheet.addView(tv("Permissions required", 20f, C.TEXT, bold = true).apply { setPadding(0, dp(12), 0, 0) })
+        sheet.addView(tv("RadarMitra detects nearby Wi-Fi and Bluetooth devices and estimates their distance and direction. The permissions below are required for scanning. All data stays on your phone.",
             13f, C.MUTED).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.45f) })
         val rows = listOf(
-            Triple("pin", "Location", "Wi-Fi scan result pete Android chay"),
-            Triple("ble", "Bluetooth", "Kachakachi Bluetooth device khujte"),
-            Triple("wifi", "Nearby Wi-Fi", "Router/network scan korte"),
-            Triple("bell", "Notifications", "Device paoa gele janate (optional)")
+            Triple("pin", "Location", "Required by Android to return Wi-Fi scan results"),
+            Triple("ble", "Bluetooth", "Used to discover nearby Bluetooth devices"),
+            Triple("wifi", "Nearby Wi-Fi devices", "Used to scan for routers and wireless networks"),
+            Triple("bell", "Notifications", "Optional alerts when a device is detected")
         )
         for ((icon, title, sub) in rows) {
             val row = LinearLayout(this).apply {
@@ -605,7 +692,7 @@ class MainActivity : Activity(), SensorEventListener {
             row.addView(col)
             sheet.addView(row)
         }
-        sheet.addView(tv("Sob permission dao", 15f, Color.parseColor("#04241A"), bold = true).apply {
+        sheet.addView(tv("Allow all permissions", 15f, Color.parseColor("#04241A"), bold = true).apply {
             gravity = Gravity.CENTER
             background = rounded(C.GREEN, 14)
             setPadding(0, dp(15), 0, dp(15))
@@ -613,7 +700,7 @@ class MainActivity : Activity(), SensorEventListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(24) }
             setOnClickListener { dialog.dismiss(); requestPerms() }
         })
-        sheet.addView(tv("Ekhon na, pore debo", 13.5f, C.MUTED, bold = true).apply {
+        sheet.addView(tv("Not now", 13.5f, C.MUTED, bold = true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, dp(4))
             setOnClickListener { dialog.dismiss() }
@@ -734,7 +821,7 @@ class MainActivity : Activity(), SensorEventListener {
             d.bearing = b; d.confidence = conf
         }
         val wifiCount = devices.values.count { it.isWifi }
-        subtitle.text = "Wi-Fi $wifiCount  •  Bluetooth ${devices.size - wifiCount}  •  live"
+        subtitle.text = "Wi-Fi $wifiCount  •  Bluetooth ${devices.size - wifiCount}  •  Live scanning"
         permBanner.visibility = if (hasPerms()) View.GONE else View.VISIBLE
         wifiBanner.visibility = if (demoMode || wifi.isWifiEnabled) View.GONE else View.VISIBLE
         radar.devices = shownDevices()
@@ -762,7 +849,7 @@ class MainActivity : Activity(), SensorEventListener {
         demo("wifi:aa", "wifi", "HomeWiFi-5G", -48, 5180, "AA:BB:CC:DD:EE:01 - ch 36", 60.0, -44)
         demo("wifi:bb", "wifi", "NeighbourNet", -71, 2437, "AA:BB:CC:DD:EE:02 - ch 6", 210.0, -66)
         demo("ble:cc", "ble", "Galaxy Buds", -58, 2400, "11:22:33:44:55:66", 320.0, -52)
-        demo("ble:dd", "ble", "BLE device", -82, 2400, "11:22:33:44:55:77", 140.0, -78)
+        demo("ble:dd", "ble", "Bluetooth device", -82, 2400, "11:22:33:44:55:77", 140.0, -78)
         val unknown = Dev("wifi:ee", "wifi", "CafeWiFi", -76, 2412, null,
             System.currentTimeMillis(), "AA:BB:CC:DD:EE:03 - ch 1")
         unknown.distance = RadarMath.distance("wifi", 2412, -76, null)
@@ -814,7 +901,7 @@ class MainActivity : Activity(), SensorEventListener {
             setPadding(dp(10), 0, 0, 0)
         }
         titleBox.addView(tv("RadarMitra", 19f, C.TEXT, bold = true))
-        subtitle = tv("Wi-Fi 0  •  Bluetooth 0  •  live", 11.5f, C.MUTED)
+        subtitle = tv("Wi-Fi 0  •  Bluetooth 0  •  Live scanning", 11.5f, C.MUTED)
         titleBox.addView(subtitle)
         header.addView(titleBox)
         val chip = LinearLayout(this).apply {
@@ -829,7 +916,7 @@ class MainActivity : Activity(), SensorEventListener {
         header.addView(IconView(this, "reset", C.MUTED).apply {
             layoutParams = lp(dp(40), dp(40)).apply { leftMargin = dp(4) }
             setPadding(dp(9), dp(9), dp(9), dp(9))
-            contentDescription = "Reset direction samples"
+            contentDescription = "Reset direction calibration"
             setOnClickListener { devices.values.forEach { it.samples.clear() }; refresh() }
         })
         root.addView(header)
@@ -837,13 +924,13 @@ class MainActivity : Activity(), SensorEventListener {
         permBanner = banner(
             bg = Color.parseColor("#2A1D08"), stroke = withAlpha(C.AMBER, 0.5f),
             iconKind = "off", iconTint = C.AMBER,
-            text = "Location + Bluetooth permission lagbe Wi-Fi/Bluetooth scan er jonno.",
+            text = "Location and Bluetooth permissions are required to scan for nearby devices.",
             action = "Allow" to { requestPerms() }
         )
         root.addView(permBanner)
         wifiBanner = banner(
             bg = C.PANEL, stroke = C.LINE, iconKind = "off", iconTint = C.RED,
-            text = "Wi-Fi off ache — router dekhte Wi-Fi on koro.", action = null
+            text = "Wi-Fi is turned off. Turn it on to detect routers and networks.", action = null
         )
         root.addView(wifiBanner)
 
@@ -875,10 +962,10 @@ class MainActivity : Activity(), SensorEventListener {
         (emptyBox as LinearLayout).addView(IconView(this, "radar", C.LINE).apply {
             layoutParams = lp(dp(44), dp(44))
         })
-        (emptyBox as LinearLayout).addView(tv("Scanning… kachakachi device khujchi", 13f, C.MUTED).apply {
+        (emptyBox as LinearLayout).addView(tv("Scanning for nearby devices…", 13f, C.MUTED).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
-        (emptyBox as LinearLayout).addView(tv("Phone ta aste aste ghorale direction bujhbe", 11.5f, C.MUTED).apply {
+        (emptyBox as LinearLayout).addView(tv("Rotate your phone slowly to estimate direction.", 11.5f, C.MUTED).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
         })
         scrollInner.addView(emptyBox)
@@ -996,7 +1083,7 @@ class MainActivity : Activity(), SensorEventListener {
             box.addView(tv(label, 10.5f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
             return box
         }
-        summaryBox.addView(stat("radar", C.GREEN, "${all.size}", "Devices found"))
+        summaryBox.addView(stat("radar", C.GREEN, "${all.size}", "Devices detected"))
         summaryBox.addView(stat("locate", C.CYAN,
             nearest?.let { RadarMath.distLabel(it.distance) } ?: "—", "Nearest device"))
         summaryBox.addView(stat("tower", C.AMBER,
@@ -1051,7 +1138,7 @@ class MainActivity : Activity(), SensorEventListener {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.END
         }
         right.addView(tv(RadarMath.distLabel(d.distance), 20f, d.color, bold = true))
-        right.addView(tv("approx. distance", 10f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
+        right.addView(tv("Estimated distance", 10f, C.MUTED).apply { setPadding(0, dp(2), 0, 0) })
         top.addView(right)
         card.addView(top)
 
@@ -1090,8 +1177,8 @@ class MainActivity : Activity(), SensorEventListener {
             if (d.bearing != null) rotation = (d.bearing!! - dispHeading).toFloat()
         })
         dirRow.addView(tv(
-            if (d.bearing == null) "Direction jana nei — phone ghorao"
-            else "${RadarMath.dirLabel(d.bearing)} • confidence ${(d.confidence * 100).roundToInt()}%",
+            if (d.bearing == null) "Direction unavailable — rotate phone"
+            else "${RadarMath.dirLabel(d.bearing)} • Confidence ${(d.confidence * 100).roundToInt()}%",
             12.5f, if (d.bearing == null) C.AMBER else C.TEXT, bold = true
         ).apply {
             layoutParams = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -1103,7 +1190,7 @@ class MainActivity : Activity(), SensorEventListener {
             setPadding(dp(10), dp(6), dp(6), dp(6))
         }
         hunt.addView(IconView(this, "crosshair", d.color).apply { layoutParams = lp(dp(14), dp(14)) })
-        hunt.addView(tv("Hunt", 11.5f, d.color, bold = true).apply { setPadding(dp(5), 0, 0, 0) })
+        hunt.addView(tv("Track", 11.5f, d.color, bold = true).apply { setPadding(dp(5), 0, 0, 0) })
         hunt.addView(IconView(this, "chevron", d.color).apply { layoutParams = lp(dp(14), dp(14)) })
         dirRow.addView(hunt)
         card.addView(dirRow)
@@ -1207,9 +1294,9 @@ class MainActivity : Activity(), SensorEventListener {
             val s = strengthOf(d)
             bar.frac = s; bar.barColor = strengthColor(s); bar.invalidate()
             hint.text = if (d.bearing == null)
-                "Direction ber korte phone ta dhire dhire 360° ghorao — jekhane signal sobcheye strong, device sedikei."
+                "To estimate direction, rotate your phone slowly through a full 360°. The strongest signal indicates the direction of the device."
             else
-                "Arrow er dike egole signal barle bujhbe thik pothe acho. Distance RSSI theke estimate, wall thakle beshi dekhate pare."
+                "Move in the direction of the arrow and watch the signal strength. A rising signal means you are getting closer. Distance is estimated from signal strength and may be less accurate through walls."
         }
         update()
         detailRefresh = { if (dialog.isShowing) update() }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RadarMitra Docs — v1.3.0</title>
+<title>RadarMitra Docs — v1.4.0</title>
 <meta name="description" content="RadarMitra documentation: install, permissions, how distance and direction estimates work, troubleshooting, privacy, changelog.">
 <link rel="icon" href="icon.png">
 <style>
@@ -35,15 +35,15 @@ footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);f
 <body>
 <header><div class="wrap nav">
   <img src="icon.png" alt="RadarMitra icon">
-  <b>RadarMitra</b><span style="color:var(--muted);font-size:12px">Docs · v1.3.0</span>
+  <b>RadarMitra</b><span style="color:var(--muted);font-size:12px">Docs · v1.4.0</span>
   <span style="margin-left:auto"><a href="index.html">Home</a> &nbsp;·&nbsp; <a href="https://github.com/eliot-99/RadarMitra">GitHub</a></span>
 </div></header>
 <main><div class="wrap">
-  <div class="ver">Android v1.3.0</div>
+  <div class="ver">Android v1.4.0</div>
   <h1>RadarMitra documentation</h1>
   <p>RadarMitra shows nearby Wi-Fi routers and Bluetooth LE devices on a live radar with
   estimated distance and direction. Native Android app; scanning and compass run on your phone.</p>
-  <a class="btn" href="download/RadarMitra-v1.3.0.apk">⬇ Download RadarMitra-v1.3.0.apk</a>
+  <a class="btn" href="download/RadarMitra-v1.4.0.apk">⬇ Download RadarMitra-v1.4.0.apk</a>
 
   <h2>Install</h2>
   <ol>
@@ -58,7 +58,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);f
     <li><b>Blips:</b> cyan = Wi-Fi, green = Bluetooth. Ring labels are approximate metres (log scale, 2 m / 6 m / 20 m / 60 m).</li>
     <li><b>Heading up / North up:</b> toggle at the right of the filter chips. Heading-up rotates the compass with your phone; north-up keeps N at the top and shows an amber needle for where you face.</li>
     <li><b>Filters:</b> All / Wi-Fi / Bluetooth chips filter both radar and list.</li>
-    <li><b>Tap a blip or card</b> for Hunt mode: live signal, distance, direction and confidence while you walk.</li>
+    <li><b>Tap a blip or card</b> for Track mode: live signal, distance, direction and confidence while you walk.</li>
     <li><b>Reset button</b> (top right) clears direction samples — use it after moving to a new room.</li>
   </ul>
 
@@ -107,13 +107,18 @@ footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);f
   <li>Very strong nearby devices saturate RSSI — step back a few metres.</li>
   <li>Calibrate the compass (figure-8 motion) if headings jump.</li></ul>
   <h3>Distance looks wrong</h3>
-  <ul><li>Expected through walls — use Hunt mode trend (rising dBm = getting closer) rather than the absolute number.</li></ul>
+  <ul><li>Expected through walls — use Track mode trend (rising dBm = getting closer) rather than the absolute number.</li></ul>
 
   <h2>Privacy</h2>
   <p>Everything runs on-device. RadarMitra does not collect, upload or store scan results,
   locations or identifiers. Nearby device names/MAC addresses are shown only to you, live.</p>
 
   <h2>Changelog</h2>
+  <h3>v1.4.0</h3>
+  <ul>
+    <li>All app content is now in professional English, including permission onboarding, banners, device cards and the tracking sheet.</li>
+    <li>Premium radar refinement: raised bezel band with soft shadow, cardinal badges, finer spokes, alternating range bands, smoother sweep with a perimeter glow, and decluttered blips that no longer stack at the rim.</li>
+  </ul>
   <h3>v1.3.0</h3>
   <ul>
     <li>Professional radar redesign: outer tick bezel with centred N/E/S/W, true-distance range rings (2m/6m/20m/60m) with pill labels, gradient sweep wedge, blips flash as the sweep passes, forward marker and polished centre hub.</li>
@@ -121,7 +126,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);f
   </ul>
   <h3>v1.2.0</h3>
   <ul>
-    <li>Consistent padding/gapping, premium device cards: signal bars + dBm + percentage, direction arrow with bearing/compass point/confidence (or clear rotate-phone state), Hunt pill.</li>
+    <li>Consistent padding/gapping, premium device cards: signal bars + dBm + percentage, direction arrow with bearing/compass point/confidence (or clear rotate-phone state), Track pill.</li>
     <li>Radar always shows devices: provisional pulsing "?" blip at estimated distance until direction locks.</li>
     <li>Permission onboarding on open (Location, Bluetooth, Nearby Wi-Fi, Notifications) with continue-without path.</li>
     <li>Matching Lucide icons via Iconify throughout; summary stats (devices, nearest, strongest).</li>
@@ -135,10 +140,10 @@ footer{border-top:1px solid var(--line);padding:26px 0 38px;color:var(--muted);f
   <ul>
     <li>Live Wi-Fi + Bluetooth LE radar with sweep, compass, heading-up/north-up.</li>
     <li>Distance estimate (path-loss model, TX power aware) and bearing estimate with confidence.</li>
-    <li>Device list with signal bars, filters, Hunt-mode detail sheet.</li>
+    <li>Device list with signal bars, filters, Track-mode detail sheet.</li>
     <li>Professional dark UI, smooth interpolated blips.</li>
   </ul>
 </div></main>
-<footer><div class="wrap">RadarMitra v1.3.0 · Developer: Saptarshi Ghosh · <a href="index.html">Home</a> · <a href="https://github.com/eliot-99/RadarMitra">GitHub</a></div></footer>
+<footer><div class="wrap">RadarMitra v1.4.0 · Developer: Saptarshi Ghosh · <a href="index.html">Home</a> · <a href="https://github.com/eliot-99/RadarMitra">GitHub</a></div></footer>
 </body>
 </html>
