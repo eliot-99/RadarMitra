@@ -166,12 +166,17 @@ class SignalBarsView(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
         val dens = resources.displayMetrics.density
-        val bw = 3.5f * dens; val gap = 2.5f * dens
+        // Bars fill the view exactly: 4 bars x 4dp + 3 gaps x 3dp = 25dp wide,
+        // tallest bar = full height, all share one baseline at the bottom edge
+        // so the icon lines up with the dBm text baseline beside it.
+        val bw = 4f * dens; val gap = 3f * dens
+        val totalW = bw * 4 + gap * 3
+        val startX = (width - totalW) / 2f
         val lit = (frac * 4).roundToInt().coerceIn(if (frac > 0f) 1 else 0, 4)
         for (i in 0..3) {
-            val bh = (5 + i * 3.5f) * dens
+            val bh = height * (0.34f + i * 0.22f)
             p.color = if (i < lit) barColor else C.LINE
-            val x = i * (bw + gap)
+            val x = startX + i * (bw + gap)
             canvas.drawRoundRect(RectF(x, height - bh, x + bw, height.toFloat()), bw / 2, bw / 2, p)
         }
     }
@@ -1149,17 +1154,17 @@ class MainActivity : Activity(), SensorEventListener {
         }
         sigRow.addView(SignalBarsView(this).apply {
             frac = s; barColor = sColor
-            layoutParams = lp(dp(26), dp(18))
+            layoutParams = lp(dp(25), dp(16))
         })
         sigRow.addView(tv("${d.rssi} dBm", 13f, C.TEXT, bold = true).apply {
-            setPadding(dp(8), 0, 0, 0)
+            setPadding(dp(10), 0, 0, 0)
         })
         sigRow.addView(tv("• ${(s * 100).roundToInt()}% signal", 12f, C.MUTED).apply {
             setPadding(dp(6), 0, 0, 0)
         })
         sigRow.addView(BarView(this).apply {
             frac = s; barColor = sColor
-            layoutParams = lp(0, dp(6), 1f).apply { leftMargin = dp(12) }
+            layoutParams = lp(0, dp(6), 1f).apply { leftMargin = dp(14) }
         })
         card.addView(sigRow)
 

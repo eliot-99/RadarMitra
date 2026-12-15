@@ -111,7 +111,7 @@ public class RadarTest {
         assertTrue(t.contains("dBm"));
         assertTrue(t.contains("Track"));
         assertTrue(t.contains("Devices detected"));
-        shot(a, "native-radar-v14.png");
+        shot(a, "native-radar-v141.png");
 
         // tap first device card -> hunt detail dialog
         View card = null;
@@ -124,7 +124,7 @@ public class RadarTest {
         assertNotNull(card);
         card.performClick();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        shot(a, "native-radar-v14-detail.png");
+        shot(a, "native-radar-v141-detail.png");
     }
 
     @Test
