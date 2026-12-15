@@ -205,7 +205,17 @@ class RadarView(ctx: Context) : View(ctx) {
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT; textAlign = Paint.Align.CENTER
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.LEFT
+    }
+    private val wedge = android.graphics.Path()
+
+    private fun density() = resources.displayMetrics.density
+    // Disc radius leaves room outside for the tick bezel + cardinal letters.
+    private fun discRadius() = min(width, height) / 2f - 30f * density()
 
     private fun blipPos(d: Dev, cx: Float, cy: Float, radius: Float): Pair<Float, Float> {
         // Provisional position before direction locks: spread by id hash at estimated
@@ -214,14 +224,14 @@ class RadarView(ctx: Context) : View(ctx) {
         val bearing = if (d.bearing == null) provisional else d.dispBearing
         val rel = if (northUp) bearing else bearing - heading
         val ang = Math.toRadians(rel - 90)
-        val r = 18 + RadarMath.rangeT(d.dispDist) * (radius - 18)
+        val r = 16f * density() + RadarMath.rangeT(d.dispDist) * (radius - 16f * density())
         return (cx + cos(ang) * r).toFloat() to (cy + sin(ang) * r).toFloat()
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_DOWN) {
             val cx = width / 2f; val cy = height / 2f
-            val radius = width / 2f - 14f * density()
+            val radius = discRadius()
             var best: Dev? = null; var bestD = 36f * density()
             for (d in devices) {
                 val p = blipPos(d, cx, cy, radius)
@@ -233,106 +243,221 @@ class RadarView(ctx: Context) : View(ctx) {
         return super.onTouchEvent(e)
     }
 
-    private fun density() = resources.displayMetrics.density
-
-    private fun drawText(canvas: Canvas, s: String, x: Float, y: Float, sizeSp: Float, color: Int, bold: Boolean = false) {
+    /** Centred text: x,y is the exact centre of the glyphs. */
+    private fun drawCentred(canvas: Canvas, s: String, x: Float, y: Float,
+                            sizeSp: Float, color: Int, bold: Boolean = false) {
         text.textSize = sizeSp * resources.displayMetrics.scaledDensity
         text.color = color
         text.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        canvas.drawText(s, x, y, text)
+        val fm = text.fontMetrics
+        canvas.drawText(s, x, y - (fm.ascent + fm.descent) / 2f, text)
+    }
+
+    private fun drawNamePill(canvas: Canvas, name: String, bx: Float, by: Float, dens: Float) {
+        labelPaint.textSize = 10.5f * resources.displayMetrics.scaledDensity
+        val tw = labelPaint.measureText(name)
+        val padH = 7f * dens; val h = 19f * dens
+        var x = bx + 12f * dens
+        if (x + tw + padH * 2 > width - 4f * dens) x = bx - 12f * dens - tw - padH * 2
+        x = x.coerceAtLeast(4f * dens)
+        val y = (by - h - 8f * dens).coerceAtLeast(4f * dens)
+        fill.color = withAlpha(C.PANEL2, 0.92f)
+        canvas.drawRoundRect(RectF(x, y, x + tw + padH * 2, y + h), h / 2, h / 2, fill)
+        ring.color = C.LINE; ring.strokeWidth = 1f * dens
+        canvas.drawRoundRect(RectF(x, y, x + tw + padH * 2, y + h), h / 2, h / 2, ring)
+        ring.color = C.LINE
+        labelPaint.color = C.TEXT
+        val fm = labelPaint.fontMetrics
+        canvas.drawText(name, x + padH, y + h / 2 - (fm.ascent + fm.descent) / 2f, labelPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
         val dens = density()
         val cx = width / 2f; val cy = height / 2f
-        val radius = width / 2f - 14f * dens
-        fill.color = C.DISC
-        canvas.drawCircle(cx, cy, radius + 8f * dens, fill)
-        ring.strokeWidth = 1f * dens
-        canvas.drawCircle(cx, cy, radius + 8f * dens, ring)
-        for (i in 1..4) canvas.drawCircle(cx, cy, radius * i / 4, ring)
-        for ((t, label) in listOf(0.25f to "2m", 0.5f to "6m", 0.75f to "20m", 1.0f to "60m"))
-            drawText(canvas, label, cx + 4f * dens, cy - radius * t + 3f * dens, 9f, C.MUTED)
-        canvas.drawLine(cx - radius, cy, cx + radius, cy, ring)
-        canvas.drawLine(cx, cy - radius, cx, cy + radius, ring)
+        val radius = discRadius()
         val rot = if (northUp) 0.0 else -heading
-        for (deg in 0 until 360 step 15) {
+        val now = System.currentTimeMillis()
+
+        // --- disc with radial depth ---
+        fill.shader = android.graphics.RadialGradient(
+            cx, cy, radius,
+            intArrayOf(Color.parseColor("#0B1A26"), C.DISC, Color.parseColor("#040B12")),
+            floatArrayOf(0f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, fill)
+        fill.shader = null
+
+        // --- range rings at true log-scale distances, labels on the top axis ---
+        val ringDists = listOf(2.0 to "2m", 6.0 to "6m", 20.0 to "20m", 60.0 to "60m")
+        // spokes first (under rings): cardinals stronger, diagonals faint
+        for (deg in 0 until 360 step 45) {
             val a = Math.toRadians(deg + rot - 90)
-            val long = deg % 90 == 0
-            val r1 = radius + (if (long) 2f else 5f) * dens
-            val r2 = radius + 8f * dens
-            line.color = if (long) C.CYAN else C.LINE
-            line.strokeWidth = (if (long) 2f else 1f) * dens
+            val cardinal = deg % 90 == 0
+            line.color = withAlpha(C.LINE, if (cardinal) 0.85f else 0.38f)
+            line.strokeWidth = 1f * dens
+            canvas.drawLine(cx, cy, cx + (cos(a) * radius).toFloat(),
+                cy + (sin(a) * radius).toFloat(), line)
+        }
+        for ((dist, _) in ringDists) {
+            val rr = 16f * dens + RadarMath.rangeT(dist).toFloat() * (radius - 16f * dens)
+            ring.color = withAlpha(C.LINE, if (dist == 60.0) 0f else 0.9f)
+            ring.strokeWidth = 1f * dens
+            if (dist != 60.0) canvas.drawCircle(cx, cy, rr, ring)
+        }
+        ring.color = C.LINE
+
+        // --- sweep: filled fading wedge + bright leading edge ---
+        val sweepRad = Math.toRadians(sweepDeg - 90)
+        val trail = Math.toRadians(52.0)
+        val steps = 26
+        for (i in 0 until steps) {
+            val a1 = sweepRad - trail * i / steps
+            val a2 = sweepRad - trail * (i + 1) / steps
+            val alpha = 0.16f * (1f - i.toFloat() / steps).pow(1.6f)
+            fill.color = withAlpha(C.GREEN, alpha)
+            wedge.reset()
+            wedge.moveTo(cx, cy)
+            wedge.lineTo(cx + (cos(a1) * radius).toFloat(), cy + (sin(a1) * radius).toFloat())
+            wedge.arcTo(RectF(cx - radius, cy - radius, cx + radius, cy + radius),
+                Math.toDegrees(a1).toFloat(), Math.toDegrees(a2 - a1).toFloat())
+            wedge.close()
+            canvas.drawPath(wedge, fill)
+        }
+        // leading edge with soft glow
+        for ((wDp, a) in listOf(5f to 0.10f, 2.6f to 0.28f, 1.5f to 0.95f)) {
+            line.color = withAlpha(C.GREEN, a); line.strokeWidth = wDp * dens
+            canvas.drawLine(cx, cy, cx + (cos(sweepRad) * radius).toFloat(),
+                cy + (sin(sweepRad) * radius).toFloat(), line)
+        }
+
+        // --- bezel: double ring + degree ticks outside the disc ---
+        ring.color = withAlpha(C.CYAN, 0.55f); ring.strokeWidth = 1.4f * dens
+        canvas.drawCircle(cx, cy, radius, ring)
+        ring.color = withAlpha(C.LINE, 0.9f); ring.strokeWidth = 1f * dens
+        canvas.drawCircle(cx, cy, radius + 9f * dens, ring)
+        for (deg in 0 until 360 step 5) {
+            val a = Math.toRadians(deg + rot - 90)
+            val major = deg % 30 == 0
+            val cardinal = deg % 90 == 0
+            val r1 = radius + (if (major) 2.5f else 5f) * dens
+            val r2 = radius + 9f * dens
+            line.color = when {
+                cardinal -> C.CYAN
+                major -> withAlpha(C.MUTED, 0.75f)
+                else -> withAlpha(C.LINE, 0.9f)
+            }
+            line.strokeWidth = (if (cardinal) 2f else 1f) * dens
             canvas.drawLine(cx + (cos(a) * r1).toFloat(), cy + (sin(a) * r1).toFloat(),
                 cx + (cos(a) * r2).toFloat(), cy + (sin(a) * r2).toFloat(), line)
         }
+
+        // --- cardinal letters outside bezel, exactly centred on their axis ---
         val cards = arrayOf("N", "E", "S", "W")
         for (i in 0..3) {
             val a = Math.toRadians(i * 90 + rot - 90)
-            val px = cx + (cos(a) * (radius - 12f * dens)).toFloat()
-            val py = cy + (sin(a) * (radius - 12f * dens)).toFloat()
-            drawText(canvas, cards[i], px - 4f * dens, py + 4f * dens, 12f,
+            val px = cx + (cos(a) * (radius + 20f * dens)).toFloat()
+            val py = cy + (sin(a) * (radius + 20f * dens)).toFloat()
+            if (i == 0) {
+                fill.color = withAlpha(C.RED, 0.16f)
+                canvas.drawCircle(px, py, 11f * dens, fill)
+            }
+            drawCentred(canvas, cards[i], px, py, 12.5f,
                 if (i == 0) C.RED else C.MUTED, bold = true)
         }
-        // sweep trail
-        val sweepAng = Math.toRadians(sweepDeg - 90)
-        for (i in 0 until 40) {
-            val a = sweepAng - i * 0.022
-            line.color = withAlpha(C.GREEN, 0.20f * (1 - i / 40f))
-            line.strokeWidth = 2f * dens
-            canvas.drawLine(cx, cy, cx + (cos(a) * radius).toFloat(), cy + (sin(a) * radius).toFloat(), line)
+
+        // --- ring distance labels: pill on top axis, clear of the spoke ---
+        for ((dist, label) in ringDists) {
+            val rr = 16f * dens + RadarMath.rangeT(dist).toFloat() * (radius - 16f * dens)
+            val ly = cy - rr
+            text.textSize = 9f * resources.displayMetrics.scaledDensity
+            text.typeface = Typeface.DEFAULT_BOLD
+            val tw = text.measureText(label)
+            val lx = cx + 5f * dens
+            fill.color = withAlpha(Color.parseColor("#040B12"), 0.78f)
+            canvas.drawRoundRect(
+                RectF(lx - 3f * dens, ly - 7.5f * dens, lx + tw + 3f * dens, ly + 7.5f * dens),
+                7.5f * dens, 7.5f * dens, fill)
+            labelPaint.textSize = 9f * resources.displayMetrics.scaledDensity
+            labelPaint.color = C.MUTED
+            val fm = labelPaint.fontMetrics
+            canvas.drawText(label, lx, ly - (fm.ascent + fm.descent) / 2f, labelPaint)
         }
-        line.color = withAlpha(C.GREEN, 0.85f); line.strokeWidth = 1.6f * dens
-        canvas.drawLine(cx, cy, cx + (cos(sweepAng) * radius).toFloat(),
-            cy + (sin(sweepAng) * radius).toFloat(), line)
-        if (northUp) {
+
+        // --- forward marker (heading-up) / heading needle (north-up) ---
+        if (!northUp) {
+            val ty = cy - radius - 9f * dens
+            wedge.reset()
+            wedge.moveTo(cx, ty + 7f * dens)
+            wedge.lineTo(cx - 5.5f * dens, ty - 3f * dens)
+            wedge.lineTo(cx + 5.5f * dens, ty - 3f * dens)
+            wedge.close()
+            fill.color = C.GREEN
+            canvas.drawPath(wedge, fill)
+        } else {
             val a = Math.toRadians(heading - 90)
+            val tipX = cx + (cos(a) * 30f * dens).toFloat()
+            val tipY = cy + (sin(a) * 30f * dens).toFloat()
             line.color = C.AMBER; line.strokeWidth = 2.4f * dens
-            canvas.drawLine(cx, cy, cx + (cos(a) * 26f * dens).toFloat(),
-                cy + (sin(a) * 26f * dens).toFloat(), line)
+            canvas.drawLine(cx, cy, tipX, tipY, line)
+            val back = a + Math.PI
+            wedge.reset()
+            wedge.moveTo(tipX, tipY)
+            wedge.lineTo(tipX + (cos(back + 0.42) * 9f * dens).toFloat(),
+                tipY + (sin(back + 0.42) * 9f * dens).toFloat())
+            wedge.lineTo(tipX + (cos(back - 0.42) * 9f * dens).toFloat(),
+                tipY + (sin(back - 0.42) * 9f * dens).toFloat())
+            wedge.close()
+            fill.color = C.AMBER
+            canvas.drawPath(wedge, fill)
         }
-        val now = System.currentTimeMillis()
+
+        // --- blips ---
         for (d in devices) {
             val p = blipPos(d, cx, cy, radius)
             val fresh = now - d.lastSeen < 12000
             val sel = d.id == selectedId
             if (d.bearing == null) {
-                // provisional: pulsing dashed ring + "?" at estimated distance
+                // provisional: rotating dashed ring + centred "?" at estimated distance
                 val pulse = 0.5f + 0.5f * sin(now / 280.0).toFloat()
-                val col = withAlpha(C.AMBER, if (fresh) 0.55f + 0.45f * pulse else 0.3f)
-                ring.color = col; ring.strokeWidth = 1.6f * dens
-                ring.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * dens, 3f * dens), 0f)
-                canvas.drawCircle(p.first, p.second, (11f + 3f * pulse) * dens, ring)
+                fill.color = withAlpha(C.AMBER, if (fresh) 0.14f + 0.08f * pulse else 0.07f)
+                canvas.drawCircle(p.first, p.second, (13f + 3f * pulse) * dens, fill)
+                ring.color = withAlpha(C.AMBER, if (fresh) 0.65f + 0.35f * pulse else 0.35f)
+                ring.strokeWidth = 1.6f * dens
+                ring.pathEffect = android.graphics.DashPathEffect(
+                    floatArrayOf(4.5f * dens, 3.5f * dens), -(now % 4000) / 4000f * 8f * dens)
+                canvas.drawCircle(p.first, p.second, 11f * dens, ring)
                 ring.pathEffect = null; ring.color = C.LINE
-                fill.color = withAlpha(C.AMBER, 0.16f)
-                canvas.drawCircle(p.first, p.second, 9f * dens, fill)
-                drawText(canvas, "?", p.first - 3.5f * dens, p.second + 4.5f * dens, 12f, C.AMBER, bold = true)
-                if (sel) drawText(canvas, d.name, p.first + 12f * dens, p.second - 10f * dens, 10.5f, C.TEXT, bold = true)
+                drawCentred(canvas, "?", p.first, p.second, 12f, C.AMBER, bold = true)
+                if (sel) drawNamePill(canvas, d.name, p.first, p.second, dens)
                 continue
             }
             val col = withAlpha(d.color, if (fresh) 1f else 0.35f)
-            fill.color = withAlpha(col, 0.18f)
-            canvas.drawCircle(p.first, p.second, (if (sel) 13f else 10f) * dens, fill)
+            // sweep-pass flash: blip brightens as the sweep crosses it
+            val blipDeg = (Math.toDegrees(atan2((p.second - cy).toDouble(),
+                (p.first - cx).toDouble())) + 90 + 360) % 360
+            val sinceSweep = (sweepDeg - blipDeg + 360) % 360
+            val flash = if (sinceSweep < 50) (1 - sinceSweep / 50).toFloat() else 0f
+            fill.color = withAlpha(col, 0.14f + 0.30f * flash)
+            canvas.drawCircle(p.first, p.second, ((if (sel) 14f else 11f) + 5f * flash) * dens, fill)
             fill.color = col
-            canvas.drawCircle(p.first, p.second, (if (sel) 6f else 4.5f) * dens, fill)
+            canvas.drawCircle(p.first, p.second, (if (sel) 6f else 4.8f) * dens, fill)
+            fill.color = withAlpha(Color.WHITE, if (fresh) 0.95f else 0.4f)
+            canvas.drawCircle(p.first, p.second, 1.9f * dens, fill)
             if (sel) {
                 ring.color = col; ring.strokeWidth = 1.4f * dens
                 canvas.drawCircle(p.first, p.second, 13f * dens, ring)
                 ring.color = C.LINE
-                drawText(canvas, d.name, p.first + 10f * dens, p.second - 10f * dens, 10.5f, C.TEXT, bold = true)
+                drawNamePill(canvas, d.name, p.first, p.second, dens)
             }
         }
-        fill.color = C.TEXT
-        canvas.drawCircle(cx, cy, 5f * dens, fill)
-        ring.color = withAlpha(C.TEXT, 0.4f)
-        canvas.drawCircle(cx, cy, 9f * dens, ring)
+
+        // --- centre hub ---
+        fill.color = withAlpha(C.GREEN, 0.16f)
+        canvas.drawCircle(cx, cy, 11f * dens, fill)
+        ring.color = withAlpha(C.GREEN, 0.55f); ring.strokeWidth = 1.2f * dens
+        canvas.drawCircle(cx, cy, 8f * dens, ring)
         ring.color = C.LINE
-        val unknown = devices.count { it.bearing == null }
-        if (unknown > 0) {
-            val s = "? = direction ekhono jana nei — phone ghorao, blip lock hobe"
-            text.textSize = 10f * resources.displayMetrics.scaledDensity
-            drawText(canvas, s, cx - text.measureText(s) / 2, height - 4f * dens, 10f, C.MUTED)
-        }
+        fill.color = C.TEXT
+        canvas.drawCircle(cx, cy, 3.6f * dens, fill)
     }
 }
 
